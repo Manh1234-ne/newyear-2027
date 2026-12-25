@@ -6,6 +6,7 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Loader2,
   Mail,
   Send,
   Sparkles,
@@ -13,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { DEFAULT_WISHES } from '../data/wishes';
-import { downloadCardPng } from '../engine/cardRenderer';
+import { downloadCardPng, renderCardToDataUrl } from '../engine/cardRenderer';
 import type { CardThemeId, GreetingCardData } from '../types';
 import {
   buildCardShareUrl,
@@ -33,6 +34,7 @@ interface GreetingCardModalProps {
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_API_BASE = (import.meta.env.VITE_EMAIL_API_URL || '').replace(/\/+$/, '');
 
 export function GreetingCardModal({
   open,
@@ -50,11 +52,15 @@ export function GreetingCardModal({
   const [themeId, setThemeId] = useState<CardThemeId>('imperial-gold');
   const [error, setError] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
+  const [sendingSmtp, setSendingSmtp] = useState(false);
+  const [smtpNotice, setSmtpNotice] = useState('');
 
   useEffect(() => {
     if (!open) {
       setError('');
       setCopiedLink(false);
+      setSmtpNotice('');
+      setSendingSmtp(false);
     }
   }, [open]);
 
@@ -95,6 +101,49 @@ export function GreetingCardModal({
     };
     onCardSaved(saved);
     return saved;
+  };
+
+  const handleSendDirectSmtp = async () => {
+    if (!validateForEmail()) return;
+    setSendingSmtp(true);
+    setSmtpNotice('');
+    setError('');
+
+    const saved = persistCard();
+    const shareUrl = buildCardShareUrl(saved);
+    const imageDataUrl = renderCardToDataUrl(saved);
+
+    try {
+      const resp = await fetch(`${EMAIL_API_BASE}/api/send-card`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          recipientName: saved.recipientName,
+          recipientEmail: saved.recipientEmail,
+          senderName: saved.senderName,
+          message: saved.message,
+          shareUrl,
+          imageDataUrl,
+        }),
+      });
+      const data = (await resp.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+      if (!resp.ok || !data.ok) {
+        throw new Error(data.error || `Lỗi máy chủ (${resp.status}).`);
+      }
+      setSmtpNotice(`Đã gửi thiệp trực tiếp tới ${saved.recipientEmail} thành công!`);
+      onNotify(`Đã gửi thiệp năm mới 2027 tới ${saved.recipientEmail}!`);
+    } catch (err) {
+      const rawMsg = err instanceof Error ? err.message : '';
+      const isStaticHost =
+        window.location.hostname.endsWith('github.io') && !EMAIL_API_BASE;
+      setError(
+        isStaticHost
+          ? 'GitHub Pages chỉ chạy web tĩnh nên chưa có server SMTP. Hãy deploy server/index.mjs (ví dụ Railway/Render) và đặt VITE_EMAIL_API_URL, hoặc dùng nút "Gửi qua Gmail" bên dưới!'
+          : rawMsg || 'Không kết nối được server SMTP (chạy "npm run server" ở máy local hoặc dùng nút "Gửi qua Gmail").'
+      );
+    } finally {
+      setSendingSmtp(false);
+    }
   };
 
   const handleSendGmail = () => {
@@ -477,24 +526,45 @@ export function GreetingCardModal({
                         {error}
                       </p>
                     )}
+                    {smtpNotice && (
+                      <p className="rounded-xl border border-emerald-400/35 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
+                        {smtpNotice}
+                      </p>
+                    )}
                   </div>
 
-                  {/* Real working Email + PNG + Share Link actions */}
+                  {/* Real working SMTP + Gmail + Mailto + PNG + Share Link actions */}
                   <div className="space-y-2 pt-1">
+                    <button
+                      type="button"
+                      disabled={sendingSmtp}
+                      onClick={handleSendDirectSmtp}
+                      className="btn-gold-glow flex w-full items-center justify-center gap-2 rounded-full px-5 py-3 text-xs font-extrabold tracking-[0.12em] text-slate-950 uppercase disabled:cursor-not-allowed disabled:opacity-75"
+                    >
+                      {sendingSmtp ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Mail className="h-4 w-4" />
+                      )}
+                      <span>
+                        {sendingSmtp ? 'Đang gửi email qua SMTP...' : 'Gửi Email trực tiếp (SMTP)'}
+                      </span>
+                    </button>
+
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       <button
                         type="button"
                         onClick={handleSendGmail}
-                        className="btn-gold-glow flex items-center justify-center gap-2 rounded-full px-5 py-3 text-xs font-extrabold tracking-[0.1em] text-slate-950 uppercase"
+                        className="flex items-center justify-center gap-2 rounded-full border border-amber-300/40 bg-white/8 px-5 py-2.5 text-xs font-bold tracking-[0.08em] text-amber-100 uppercase transition hover:border-amber-300/70 hover:bg-white/12"
                       >
-                        <ExternalLink className="h-4 w-4" />
+                        <ExternalLink className="h-3.5 w-3.5 text-amber-300" />
                         <span>Gửi qua Gmail</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={handleSendMailto}
-                        className="flex items-center justify-center gap-2 rounded-full border border-amber-300/40 bg-white/8 px-5 py-3 text-xs font-bold tracking-[0.08em] text-amber-100 uppercase transition hover:border-amber-300/70 hover:bg-white/12"
+                        className="flex items-center justify-center gap-2 rounded-full border border-white/15 bg-white/5 px-5 py-2.5 text-xs font-bold tracking-[0.08em] text-slate-200 uppercase transition hover:border-amber-300/50 hover:text-amber-100"
                       >
                         <Send className="h-3.5 w-3.5 text-amber-300" />
                         <span>App Email mặc định</span>
