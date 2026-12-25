@@ -10,6 +10,12 @@ const SMTP_SECURE = String(process.env.SMTP_SECURE ?? 'true').toLowerCase() === 
 const SMTP_USER = process.env.SMTP_USER || '';
 const SMTP_PASS = process.env.SMTP_PASS || '';
 const FROM_NAME = process.env.SMTP_FROM_NAME || 'Đêm Hội Pháo Hoa 2027';
+const FROM_EMAIL = process.env.SMTP_FROM_EMAIL || SMTP_USER || 'duymanh06206@gmail.com';
+
+// HTTPS email relays (port 443 — bypasses Railway Free/Trial/Hobby SMTP port block!)
+const GAS_EMAIL_URL = (process.env.GAS_EMAIL_URL || '').trim();
+const RESEND_API_KEY = (process.env.RESEND_API_KEY || '').trim();
+const BREVO_API_KEY = (process.env.BREVO_API_KEY || '').trim();
 
 const DEFAULT_ORIGINS = [
   'https://manh1234-ne.github.io',
@@ -104,11 +110,24 @@ function checkRateLimit(ip) {
 }
 
 const isSmtpConfigured = Boolean(SMTP_USER && SMTP_PASS);
+const activeProvider = GAS_EMAIL_URL
+  ? 'gas'
+  : RESEND_API_KEY
+    ? 'resend'
+    : BREVO_API_KEY
+      ? 'brevo'
+      : isSmtpConfigured
+        ? 'smtp'
+        : 'none';
+
 const transporter = isSmtpConfigured
   ? nodemailer.createTransport({
       host: SMTP_HOST,
       port: SMTP_PORT,
       secure: SMTP_SECURE,
+      connectionTimeout: 8000,
+      greetingTimeout: 8000,
+      socketTimeout: 12000,
       auth: {
         user: SMTP_USER,
         pass: SMTP_PASS,
@@ -130,6 +149,8 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
+    emailConfigured: activeProvider !== 'none',
+    provider: activeProvider,
     smtpConfigured: isSmtpConfigured,
     host: SMTP_HOST,
     port: SMTP_PORT,
@@ -149,10 +170,10 @@ app.post('/api/send-card', async (req, res) => {
     });
   }
 
-  if (!transporter) {
+  if (activeProvider === 'none') {
     return res.status(503).json({
       ok: false,
-      error: 'Máy chủ chưa cấu hình biến môi trường SMTP_USER / SMTP_PASS.',
+      error: 'Máy chủ chưa cấu hình dịch vụ gửi email (GAS_EMAIL_URL / RESEND_API_KEY / BREVO_API_KEY / SMTP).',
     });
   }
 
@@ -337,6 +358,98 @@ app.post('/api/send-card', async (req, res) => {
   ].join('\n');
 
   try {
+    // 1. Google Apps Script Web App relay (HTTPS 443 — free, sends directly from Gmail!)
+    if (activeProvider === 'gas') {
+      const resp = await fetch(GAS_EMAIL_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          to: cleanEmail,
+          subject,
+          text,
+          html,
+          fromName: FROM_NAME,
+          imageBase64: hasCardImage
+            ? imageDataUrl.replace(/^data:image\/png;base64,/, '')
+            : '',
+          imageName: 'thiep-chuc-mung-2027.png',
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || data.ok === false) {
+        throw new Error(data.error || `GAS HTTP ${resp.status}`);
+      }
+      return res.json({ ok: true, provider: 'gas' });
+    }
+
+    // 2. Resend HTTPS API (port 443)
+    if (activeProvider === 'resend') {
+      const payload = {
+        from: `${FROM_NAME} <${process.env.RESEND_FROM || 'onboarding@resend.dev'}>`,
+        to: [cleanEmail],
+        subject,
+        html,
+        text,
+        attachments: hasCardImage
+          ? [
+              {
+                filename: 'thiep-chuc-mung-2027.png',
+                content: imageDataUrl.replace(/^data:image\/png;base64,/, ''),
+                content_id: 'newyear-card-2027@fireworks',
+              },
+            ]
+          : undefined,
+      };
+      const resp = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${RESEND_API_KEY}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(12000),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        throw new Error(data.message || `Resend HTTP ${resp.status}`);
+      }
+      return res.json({ ok: true, provider: 'resend', id: data.id });
+    }
+
+    // 3. Brevo HTTPS API (port 443)
+    if (activeProvider === 'brevo') {
+      const resp = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': BREVO_API_KEY,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          sender: { name: FROM_NAME, email: FROM_EMAIL },
+          to: [{ email: cleanEmail, name: cleanRecipient }],
+          subject,
+          htmlContent: html,
+          textContent: text,
+          attachment: hasCardImage
+            ? [
+                {
+                  name: 'thiep-chuc-mung-2027.png',
+                  content: imageDataUrl.replace(/^data:image\/png;base64,/, ''),
+                },
+              ]
+            : undefined,
+        }),
+        signal: AbortSignal.timeout(12000),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        throw new Error(data.message || `Brevo HTTP ${resp.status}`);
+      }
+      return res.json({ ok: true, provider: 'brevo', messageId: data.messageId });
+    }
+
+    // 4. Direct SMTP fallback (works on local machine / VPS / Railway Pro)
     const info = await transporter.sendMail({
       from: `"${FROM_NAME}" <${SMTP_USER}>`,
       to: cleanEmail,
@@ -345,18 +458,24 @@ app.post('/api/send-card', async (req, res) => {
       html,
       attachments,
     });
-    return res.json({ ok: true, messageId: info.messageId });
+    return res.json({ ok: true, provider: 'smtp', messageId: info.messageId });
   } catch (err) {
-    console.error('[SMTP send error]', err);
-    return res.status(500).json({
+    console.error(`[Email send error - ${activeProvider}]`, err);
+    const code = err?.code || '';
+    const isSmtpBlocked =
+      activeProvider === 'smtp' &&
+      (code === 'ETIMEDOUT' || code === 'ECONNREFUSED' || code === 'ENETUNREACH');
+    return res.status(isSmtpBlocked ? 504 : 500).json({
       ok: false,
-      error: 'Không thể gửi email qua SMTP. Vui lòng kiểm tra cấu hình SMTP hoặc thử lại sau.',
+      error: isSmtpBlocked
+        ? 'Railway gói Free/Hobby đang chặn cổng SMTP (465/587). Hãy gắn biến GAS_EMAIL_URL (miễn phí qua Gmail HTTPS) hoặc dùng nút "Gửi qua Gmail" bên dưới!'
+        : `Không thể gửi email (${err?.message || 'lỗi kết nối'}). Vui lòng thử lại hoặc dùng nút "Gửi qua Gmail".`,
     });
   }
 });
 
 app.listen(PORT, () => {
   console.log(
-    `[NewYear2027 Email API] Listening on http://localhost:${PORT} (SMTP configured: ${isSmtpConfigured})`
+    `[NewYear2027 Email API] Listening on http://localhost:${PORT} (provider: ${activeProvider})`
   );
 });

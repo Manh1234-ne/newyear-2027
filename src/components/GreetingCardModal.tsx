@@ -113,10 +113,14 @@ export function GreetingCardModal({
     const shareUrl = buildCardShareUrl(saved);
     const imageDataUrl = await renderCardToDataUrlAsync(saved);
 
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 16000);
+
     try {
       const resp = await fetch(`${EMAIL_API_BASE}/api/send-card`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           recipientName: saved.recipientName,
           recipientEmail: saved.recipientEmail,
@@ -134,15 +138,19 @@ export function GreetingCardModal({
       setSmtpNotice(`Đã gửi thiệp trực tiếp tới ${saved.recipientEmail} thành công!`);
       onNotify(`Đã gửi thiệp năm mới 2027 tới ${saved.recipientEmail}!`);
     } catch (err) {
+      const isTimeout = err instanceof DOMException && err.name === 'AbortError';
       const rawMsg = err instanceof Error ? err.message : '';
       const isStaticHost =
         window.location.hostname.endsWith('github.io') && !EMAIL_API_BASE;
       setError(
-        isStaticHost
-          ? 'GitHub Pages chỉ chạy web tĩnh nên chưa có server SMTP. Hãy deploy server/index.mjs (ví dụ Railway/Render) và đặt VITE_EMAIL_API_URL, hoặc dùng nút "Gửi qua Gmail" bên dưới!'
-          : rawMsg || 'Không kết nối được server SMTP (chạy "npm run server" ở máy local hoặc dùng nút "Gửi qua Gmail").'
+        isTimeout
+          ? 'Máy chủ gửi email phản hồi quá lâu (cổng SMTP có thể bị nhà mạng/Railway chặn). Vui lòng dùng nút "Gửi qua Gmail" bên dưới!'
+          : isStaticHost
+            ? 'GitHub Pages chỉ chạy web tĩnh nên chưa có server gửi mail. Hãy dùng nút "Gửi qua Gmail" bên dưới!'
+            : rawMsg || 'Không kết nối được server gửi email. Hãy thử lại hoặc dùng nút "Gửi qua Gmail".'
       );
     } finally {
+      window.clearTimeout(timeoutId);
       setSendingSmtp(false);
     }
   };
@@ -548,7 +556,7 @@ export function GreetingCardModal({
                         <Mail className="h-4 w-4" />
                       )}
                       <span>
-                        {sendingSmtp ? 'Đang gửi email qua SMTP...' : 'Gửi Email trực tiếp (SMTP)'}
+                        {sendingSmtp ? 'Đang gửi email...' : 'Gửi Email trực tiếp'}
                       </span>
                     </button>
 
