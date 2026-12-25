@@ -21,16 +21,24 @@ html {
   background: var(--sky-deep);
   font-family: var(--font-sans);
   overflow-x: hidden;
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
   margin: 0;
-  min-height: 100vh;
+  min-height: 100dvh;
   background:
     radial-gradient(ellipse 80% 55% at 50% 10%, rgba(56, 32, 114, 0.35), transparent 65%),
     radial-gradient(ellipse 65% 40% at 15% 40%, rgba(16, 46, 112, 0.25), transparent 70%),
     linear-gradient(180deg, #02030e 0%, #050a22 45%, #11092b 78%, #04040c 100%);
   overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
 /* Shimmering metallic gold text */

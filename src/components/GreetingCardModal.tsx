@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { DEFAULT_WISHES } from '../data/wishes';
-import { downloadCardPng, renderCardToDataUrl } from '../engine/cardRenderer';
+import { downloadCardPng, renderCardToDataUrlAsync } from '../engine/cardRenderer';
 import type { CardThemeId, GreetingCardData } from '../types';
 import {
   buildCardShareUrl,
@@ -111,7 +111,7 @@ export function GreetingCardModal({
 
     const saved = persistCard();
     const shareUrl = buildCardShareUrl(saved);
-    const imageDataUrl = renderCardToDataUrl(saved);
+    const imageDataUrl = await renderCardToDataUrlAsync(saved);
 
     try {
       const resp = await fetch(`${EMAIL_API_BASE}/api/send-card`, {
@@ -122,6 +122,7 @@ export function GreetingCardModal({
           recipientEmail: saved.recipientEmail,
           senderName: saved.senderName,
           message: saved.message,
+          theme: saved.theme,
           shareUrl,
           imageDataUrl,
         }),
@@ -199,7 +200,7 @@ export function GreetingCardModal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/80 p-3 backdrop-blur-md sm:p-5"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/82 p-0 backdrop-blur-md sm:items-center sm:overflow-y-auto sm:p-5"
           onClick={onClose}
         >
           <motion.div
@@ -208,7 +209,7 @@ export function GreetingCardModal({
             exit={{ opacity: 0, scale: 0.95, y: 12 }}
             transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className="glass-festival relative my-auto w-full max-w-5xl overflow-hidden rounded-3xl p-4 sm:p-6 md:p-7"
+            className="glass-festival relative my-auto max-h-[92dvh] w-full max-w-5xl overflow-y-auto rounded-t-3xl p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:rounded-3xl sm:p-6 md:p-7"
           >
             {/* Top metallic accent line */}
             <div className="pointer-events-none absolute inset-x-12 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/80 to-transparent" />
@@ -441,7 +442,7 @@ export function GreetingCardModal({
                           value={recipientName}
                           onChange={(e) => setRecipientName(e.target.value)}
                           placeholder="Ví dụ: Gia đình, Minh Thư..."
-                          className="w-full rounded-xl border border-amber-200/20 bg-slate-950/60 px-3.5 py-2 text-sm text-slate-50 placeholder-slate-400/70 outline-none transition focus:border-amber-300/60 focus:ring-2 focus:ring-amber-300/20"
+                          className="w-full rounded-xl border border-amber-200/20 bg-slate-950/60 px-3.5 py-2.5 text-base text-slate-50 placeholder-slate-400/70 outline-none transition focus:border-amber-300/60 focus:ring-2 focus:ring-amber-300/20 sm:py-2 sm:text-sm"
                         />
                       </div>
 
@@ -459,7 +460,7 @@ export function GreetingCardModal({
                           value={senderName}
                           onChange={(e) => setSenderName(e.target.value)}
                           placeholder="Ví dụ: Anh Khoa..."
-                          className="w-full rounded-xl border border-amber-200/20 bg-slate-950/60 px-3.5 py-2 text-sm text-slate-50 placeholder-slate-400/70 outline-none transition focus:border-amber-300/60 focus:ring-2 focus:ring-amber-300/20"
+                          className="w-full rounded-xl border border-amber-200/20 bg-slate-950/60 px-3.5 py-2.5 text-base text-slate-50 placeholder-slate-400/70 outline-none transition focus:border-amber-300/60 focus:ring-2 focus:ring-amber-300/20 sm:py-2 sm:text-sm"
                         />
                       </div>
                     </div>
@@ -480,7 +481,7 @@ export function GreetingCardModal({
                           if (error) setError('');
                         }}
                         placeholder="nguoinhan@gmail.com"
-                        className="w-full rounded-xl border border-amber-200/20 bg-slate-950/60 px-3.5 py-2 text-sm text-slate-50 placeholder-slate-400/70 outline-none transition focus:border-amber-300/60 focus:ring-2 focus:ring-amber-300/20"
+                        className="w-full rounded-xl border border-amber-200/20 bg-slate-950/60 px-3.5 py-2.5 text-base text-slate-50 placeholder-slate-400/70 outline-none transition focus:border-amber-300/60 focus:ring-2 focus:ring-amber-300/20 sm:py-2 sm:text-sm"
                       />
                     </div>
 
@@ -503,7 +504,7 @@ export function GreetingCardModal({
                           setMessage(e.target.value);
                           if (error) setError('');
                         }}
-                        className="w-full resize-none rounded-xl border border-amber-200/20 bg-slate-950/60 px-3.5 py-2.5 text-sm leading-relaxed text-slate-50 placeholder-slate-400/70 outline-none transition focus:border-amber-300/60 focus:ring-2 focus:ring-amber-300/20"
+                        className="w-full resize-none rounded-xl border border-amber-200/20 bg-slate-950/60 px-3.5 py-2.5 text-base leading-relaxed text-slate-50 placeholder-slate-400/70 outline-none transition focus:border-amber-300/60 focus:ring-2 focus:ring-amber-300/20 sm:text-sm"
                       />
 
                       {/* Quick-fill wish chips */}

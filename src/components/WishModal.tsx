@@ -48,7 +48,7 @@ export function WishModal({ open, onClose, onSubmit }: WishModalProps) {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-md"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 p-0 backdrop-blur-md sm:items-center sm:p-4"
           onClick={onClose}
         >
           <motion.div
@@ -57,7 +57,7 @@ export function WishModal({ open, onClose, onSubmit }: WishModalProps) {
             exit={{ opacity: 0, scale: 0.94, y: 12 }}
             transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className="glass-festival relative w-full max-w-lg overflow-hidden rounded-3xl p-6 sm:p-8"
+            className="glass-festival relative max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:rounded-3xl sm:p-8"
           >
             {/* Top radiant border glow */}
             <div className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/80 to-transparent" />
@@ -100,7 +100,7 @@ export function WishModal({ open, onClose, onSubmit }: WishModalProps) {
                   value={author}
                   onChange={(e) => setAuthor(e.target.value)}
                   placeholder="Ví dụ: Minh Anh, Gia đình bạn..."
-                  className="w-full rounded-xl border border-amber-200/20 bg-slate-950/60 px-4 py-2.5 text-sm text-slate-50 placeholder-slate-400/70 outline-none transition focus:border-amber-300/60 focus:ring-2 focus:ring-amber-300/20"
+                  className="w-full rounded-xl border border-amber-200/20 bg-slate-950/60 px-4 py-2.5 text-base text-slate-50 placeholder-slate-400/70 outline-none transition focus:border-amber-300/60 focus:ring-2 focus:ring-amber-300/20 sm:text-sm"
                 />
               </div>
 
@@ -121,7 +121,7 @@ export function WishModal({ open, onClose, onSubmit }: WishModalProps) {
                     if (error) setError('');
                   }}
                   placeholder="Chúc mọi người năm mới 2027 bình an, mạnh khỏe và tràn ngập hạnh phúc..."
-                  className="w-full resize-none rounded-xl border border-amber-200/20 bg-slate-950/60 px-4 py-3 text-sm leading-relaxed text-slate-50 placeholder-slate-400/70 outline-none transition focus:border-amber-300/60 focus:ring-2 focus:ring-amber-300/20"
+                  className="w-full resize-none rounded-xl border border-amber-200/20 bg-slate-950/60 px-4 py-3 text-base leading-relaxed text-slate-50 placeholder-slate-400/70 outline-none transition focus:border-amber-300/60 focus:ring-2 focus:ring-amber-300/20 sm:text-sm"
                 />
                 <div className="mt-1 flex items-center justify-between text-[11px] text-slate-400">
                   <span>{error ? <span className="text-rose-300">{error}</span> : ' '}</span>

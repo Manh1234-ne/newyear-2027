@@ -328,15 +328,15 @@ export default function App() {
         }`}
       >
         {/* Hero Section */}
-        <section className="flex min-h-screen flex-col items-center justify-center px-4 pb-32 pt-36 text-center sm:px-6 sm:pb-28 sm:pt-40">
+        <section className="flex min-h-[100dvh] flex-col items-center justify-center px-4 pb-28 pt-32 text-center sm:px-6 sm:pb-28 sm:pt-40">
           <motion.div
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
-            className="mb-4 inline-flex items-center gap-2 rounded-full border border-amber-300/30 bg-slate-950/45 px-4 py-1.5 text-[10px] font-bold tracking-[0.28em] text-amber-200/95 uppercase backdrop-blur-md sm:text-xs"
+            className="mb-3.5 inline-flex items-center gap-1.5 rounded-full border border-amber-300/30 bg-slate-950/45 px-3.5 py-1.5 text-[10px] font-bold tracking-[0.2em] text-amber-200/95 uppercase backdrop-blur-md sm:mb-4 sm:gap-2 sm:px-4 sm:text-xs sm:tracking-[0.28em]"
           >
             <Sparkles className="h-3.5 w-3.5 text-amber-300" />
-            <span>New Year Fireworks • Đêm Hội Pháo Hoa</span>
+            <span>Đêm Hội Pháo Hoa 2027</span>
             <Sparkles className="h-3.5 w-3.5 text-amber-300" />
           </motion.div>
 
@@ -344,7 +344,7 @@ export default function App() {
             initial={{ opacity: 0, y: 26, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={{ duration: 0.9, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
-            className="font-display text-gold-shimmer glow-gold-text max-w-5xl text-4xl font-black leading-[1.06] tracking-tight sm:text-6xl md:text-7xl lg:text-[84px]"
+            className="font-display text-gold-shimmer glow-gold-text max-w-5xl text-[36px] font-black leading-[1.08] tracking-tight sm:text-6xl sm:leading-[1.06] md:text-7xl lg:text-[84px]"
           >
             HAPPY NEW YEAR 2027!
           </motion.h1>
@@ -353,7 +353,7 @@ export default function App() {
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.75, delay: 0.24 }}
-            className="mt-4 max-w-2xl text-sm font-medium tracking-wide text-amber-50/90 drop-shadow-[0_2px_16px_rgba(0,0,0,0.85)] sm:text-lg md:text-xl"
+            className="mt-3 max-w-2xl text-[13px] font-medium tracking-wide text-amber-50/90 drop-shadow-[0_2px_16px_rgba(0,0,0,0.85)] sm:mt-4 sm:text-lg md:text-xl"
           >
             Chào năm mới – Khởi đầu mới – Thành công mới
           </motion.p>
@@ -363,7 +363,7 @@ export default function App() {
             initial={{ opacity: 0, y: 22 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.8, delay: 0.38 }}
-            className="mt-8 sm:mt-10"
+            className="mt-6 w-full sm:mt-10"
           >
             <CountdownClock countdown={countdown} />
             <p className="mt-3 text-[11px] font-medium tracking-[0.2em] text-amber-200/75 uppercase">

@@ -35,7 +35,7 @@ export function ReceivedCardOverlay({
             transition={{ type: 'spring', stiffness: 120, damping: 16 }}
             onClick={(e) => e.stopPropagation()}
             style={{ background: getCardTheme(card.theme).bgCss }}
-            className={`relative w-full max-w-2xl overflow-hidden rounded-3xl border p-7 text-center shadow-[0_28px_80px_rgba(0,0,0,0.75)] sm:p-10 ${getCardTheme(card.theme).borderCss}`}
+            className={`relative max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-3xl border p-6 text-center shadow-[0_28px_80px_rgba(0,0,0,0.75)] sm:p-10 ${getCardTheme(card.theme).borderCss}`}
           >
             <div className="pointer-events-none absolute inset-3 rounded-2xl border border-amber-200/25" />
 
@@ -71,11 +71,11 @@ export function ReceivedCardOverlay({
                 — {card.senderName} —
               </p>
 
-              <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <div className="flex flex-col items-stretch justify-center gap-2.5 pt-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
                 <button
                   type="button"
                   onClick={onReplyWithCard}
-                  className="btn-gold-glow inline-flex items-center gap-2 rounded-full px-6 py-3 text-xs font-extrabold tracking-[0.12em] text-slate-950 uppercase sm:text-sm"
+                  className="btn-gold-glow inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-xs font-extrabold tracking-[0.12em] text-slate-950 uppercase sm:text-sm"
                 >
                   <Mail className="h-4 w-4" />
                   <span>Gửi thiệp đáp lại</span>
@@ -84,7 +84,7 @@ export function ReceivedCardOverlay({
                 <button
                   type="button"
                   onClick={() => downloadCardPng(card)}
-                  className="glass-pill inline-flex items-center gap-2 rounded-full px-5 py-3 text-xs font-semibold text-amber-100 transition hover:border-amber-300/50 sm:text-sm"
+                  className="glass-pill inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 text-xs font-semibold text-amber-100 transition hover:border-amber-300/50 sm:text-sm"
                 >
                   <Download className="h-4 w-4 text-amber-300" />
                   <span>Lưu ảnh thiệp</span>

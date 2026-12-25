@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.git/
+.env
+.env.*
+src/
+index.html
+tsconfig*.json
+vite.config.ts
+.github/
+*.log
