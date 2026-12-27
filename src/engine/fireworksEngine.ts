@@ -116,19 +116,19 @@ interface Building {
 
 const CONFETTI_COLORS = ['#ffd76a', '#ff4d6d', '#c77dff', '#38bdf8', '#fef08a', '#fb7185', '#34d399'];
 
-function hexToRgb(hex: string): { r: number; g: number; b: number } {
+const rgbCache = new Map<string, string>();
+function hexToRgbString(hex: string): string {
+  const cached = rgbCache.get(hex);
+  if (cached) return cached;
   const clean = hex.replace('#', '');
   const num = parseInt(clean, 16);
-  return {
-    r: (num >> 16) & 255,
-    g: (num >> 8) & 255,
-    b: num & 255,
-  };
+  const str = `${(num >> 16) & 255},${(num >> 8) & 255},${num & 255}`;
+  rgbCache.set(hex, str);
+  return str;
 }
 
 function rgba(hex: string, alpha: number): string {
-  const { r, g, b } = hexToRgb(hex);
-  return `rgba(${r},${g},${b},${alpha})`;
+  return `rgba(${hexToRgbString(hex)},${alpha})`;
 }
 
 export class FireworksEngine {
@@ -144,9 +144,16 @@ export class FireworksEngine {
   private width = 1280;
   private height = 720;
   private dpr = 1;
+  private trailScale = 1;
+  private trailW = 1280;
+  private trailH = 720;
   private horizonY = 560;
   private isMobile = false;
   private maxParticles = 2200;
+  private skyGrad: CanvasGradient | null = null;
+  private waterGrad: CanvasGradient | null = null;
+  private isPaused = false;
+  private visibilityHandler: () => void;
 
   private stars: Star[] = [];
   private snow: GlitterSnow[] = [];
@@ -189,7 +196,14 @@ export class FireworksEngine {
     this.textCtx = this.textCanvas.getContext('2d', { willReadFrequently: true })!;
 
     this.callbacks = callbacks;
-    this.resize();
+    this.visibilityHandler = () => {
+      this.isPaused = document.hidden;
+      if (!document.hidden) {
+        this.lastTime = performance.now();
+      }
+    };
+    document.addEventListener('visibilitychange', this.visibilityHandler);
+    this.resize(true);
   }
 
   public start(): void {
@@ -202,16 +216,18 @@ export class FireworksEngine {
     window.setTimeout(() => this.launchRandomShell('heart', 0.76, 0.3), 850);
 
     const loop = (now: number) => {
+      this.rafId = requestAnimationFrame(loop);
+      if (this.isPaused) return;
       const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000));
       this.lastTime = now;
       this.update(dt);
       this.render();
-      this.rafId = requestAnimationFrame(loop);
     };
     this.rafId = requestAnimationFrame(loop);
   }
 
   public destroy(): void {
+    document.removeEventListener('visibilitychange', this.visibilityHandler);
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
@@ -237,22 +253,49 @@ export class FireworksEngine {
     }
   }
 
-  public resize(): void {
+  public resize(force = false): void {
     const rect = this.canvas.getBoundingClientRect();
-    this.width = Math.max(320, Math.floor(rect.width || window.innerWidth));
-    this.height = Math.max(320, Math.floor(rect.height || window.innerHeight));
+    const nextW = Math.max(320, Math.floor(rect.width || window.innerWidth));
+    const nextH = Math.max(320, Math.floor(rect.height || window.innerHeight));
+
+    // Ignore minor vertical URL-bar show/hide resizes on mobile to avoid mid-scroll jank
+    if (!force && this.isMobile && nextW === this.width && Math.abs(nextH - this.height) < 96) {
+      return;
+    }
+
+    this.width = nextW;
+    this.height = nextH;
     this.isMobile = this.width < 768;
-    this.dpr = Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.5 : 2);
-    this.maxParticles = this.isMobile ? 1200 : 2300;
+    // Lower DPR & particle trail buffer resolution on mobile for smooth 60fps & cool battery
+    this.dpr = this.isMobile ? 1 : Math.min(window.devicePixelRatio || 1, 1.75);
+    this.trailScale = this.isMobile ? 0.65 : 1;
+    this.maxParticles = this.isMobile ? 540 : 2100;
     this.horizonY = Math.floor(this.height * (this.isMobile ? 0.8 : 0.78));
 
     this.canvas.width = Math.floor(this.width * this.dpr);
     this.canvas.height = Math.floor(this.height * this.dpr);
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
-    this.trailCanvas.width = this.width;
-    this.trailCanvas.height = this.height;
+    this.trailW = Math.max(160, Math.floor(this.width * this.trailScale));
+    this.trailH = Math.max(160, Math.floor(this.height * this.trailScale));
+    this.trailCanvas.width = this.trailW;
+    this.trailCanvas.height = this.trailH;
+    this.trailCtx.setTransform(this.trailScale, 0, 0, this.trailScale, 0, 0);
     this.trailCtx.clearRect(0, 0, this.width, this.height);
+
+    // Pre-cache static background gradients
+    const sg = this.ctx.createLinearGradient(0, 0, 0, this.horizonY);
+    sg.addColorStop(0, '#02030e');
+    sg.addColorStop(0.45, '#060c28');
+    sg.addColorStop(0.82, '#130c34');
+    sg.addColorStop(1, '#1d103c');
+    this.skyGrad = sg;
+
+    const wg = this.ctx.createLinearGradient(0, this.horizonY, 0, this.height);
+    wg.addColorStop(0, '#140c29');
+    wg.addColorStop(0.35, '#07091e');
+    wg.addColorStop(1, '#020208');
+    this.waterGrad = wg;
 
     this.generateStars();
     this.generateGlitterSnow();
@@ -260,7 +303,7 @@ export class FireworksEngine {
   }
 
   private generateStars(): void {
-    const count = this.isMobile ? 85 : 170;
+    const count = this.isMobile ? 55 : 160;
     this.stars = [];
     const starColors = ['#ffffff', '#fff3c4', '#c7d2fe', '#f5d0fe', '#bae6fd'];
     for (let i = 0; i < count; i++) {
@@ -277,7 +320,7 @@ export class FireworksEngine {
   }
 
   private generateGlitterSnow(): void {
-    const count = this.isMobile ? 38 : 75;
+    const count = this.isMobile ? 22 : 70;
     this.snow = [];
     const colors = ['#fff9db', '#ffe066', '#e0aaff', '#bae6fd', '#ffffff'];
     for (let i = 0; i < count; i++) {
@@ -615,8 +658,8 @@ export class FireworksEngine {
     this.ambientGlowColor = primary;
     this.ambientGlowStrength = Math.min(0.32, this.ambientGlowStrength + 0.14 * scale);
 
-    // Volumetric smoke puffs illuminated by burst color
-    const smokeCount = this.isMobile ? 2 : 4;
+    // Volumetric smoke puffs illuminated by burst color (desktop only for peak mobile FPS)
+    const smokeCount = this.isMobile ? 0 : 4;
     for (let i = 0; i < smokeCount; i++) {
       this.smoke.push({
         x: x + (Math.random() - 0.5) * 40,
@@ -888,16 +931,27 @@ export class FireworksEngine {
     this.time += dt;
     this.ambientGlowStrength = Math.max(0, this.ambientGlowStrength - dt * 0.25);
 
-    // Automatic ambient sky show
+    // Automatic ambient sky show (slightly calmer cadence on mobile so FPS stays locked)
     const autoInterval = this.finaleActive
-      ? 0.24
+      ? this.isMobile
+        ? 0.44
+        : 0.24
       : this.festivalActive
-        ? 0.62
-        : 1.08;
+        ? this.isMobile
+          ? 0.88
+          : 0.62
+        : this.isMobile
+          ? 1.45
+          : 1.08;
     this.autoTimer += dt;
     if (this.autoTimer >= autoInterval) {
       this.autoTimer = 0;
-      const bursts = this.finaleActive ? 2 : this.festivalActive && Math.random() < 0.35 ? 2 : 1;
+      const bursts =
+        this.finaleActive && !this.isMobile
+          ? 2
+          : this.festivalActive && !this.isMobile && Math.random() < 0.35
+            ? 2
+            : 1;
       for (let i = 0; i < bursts; i++) {
         this.launchRandomShell(
           this.finaleActive ? 'random' : this.preferredShape,
@@ -1066,18 +1120,14 @@ export class FireworksEngine {
 
   private render(): void {
     const ctx = this.ctx;
+    const isMobile = this.isMobile;
 
-    // 1. Deep cinematic night sky backdrop
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, this.horizonY);
-    skyGrad.addColorStop(0, '#02030e');
-    skyGrad.addColorStop(0.45, '#060c28');
-    skyGrad.addColorStop(0.82, '#130c34');
-    skyGrad.addColorStop(1, '#1d103c');
-    ctx.fillStyle = skyGrad;
+    // 1. Deep cinematic night sky backdrop (cached gradient)
+    ctx.fillStyle = this.skyGrad ?? '#050a22';
     ctx.fillRect(0, 0, this.width, this.horizonY);
 
     // Subtle ambient colored bloom reacting to latest fireworks burst
-    if (this.ambientGlowStrength > 0.01) {
+    if (this.ambientGlowStrength > 0.015) {
       const ambGrad = ctx.createRadialGradient(
         this.width * 0.5,
         this.horizonY * 0.55,
@@ -1092,16 +1142,21 @@ export class FireworksEngine {
       ctx.fillRect(0, 0, this.width, this.horizonY);
     }
 
-    // 2. Twinkling stars
+    // 2. Twinkling stars (fast fillRect on mobile avoids arc tessellation overhead)
     for (const st of this.stars) {
       const tw = 0.55 + 0.45 * Math.sin(this.time * st.speed + st.phase);
       ctx.fillStyle = rgba(st.color, st.alpha * tw);
-      ctx.beginPath();
-      ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
-      ctx.fill();
+      if (isMobile) {
+        const d = st.r * 2;
+        ctx.fillRect(st.x, st.y, d, d);
+      } else {
+        ctx.beginPath();
+        ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
-    // 3. Soft atmospheric smoke wisps
+    // 3. Soft atmospheric smoke wisps (desktop)
     for (const sm of this.smoke) {
       const sGrad = ctx.createRadialGradient(sm.x, sm.y, 4, sm.x, sm.y, sm.radius);
       sGrad.addColorStop(0, rgba(sm.color, sm.alpha * 0.55));
@@ -1116,7 +1171,7 @@ export class FireworksEngine {
     // 4. Persistent luminous trail buffer for rockets + particles
     const tctx = this.trailCtx;
     tctx.globalCompositeOperation = 'destination-out';
-    tctx.fillStyle = this.finaleActive ? 'rgba(0,0,0,0.16)' : 'rgba(0,0,0,0.19)';
+    tctx.fillStyle = this.finaleActive ? 'rgba(0,0,0,0.18)' : 'rgba(0,0,0,0.22)';
     tctx.fillRect(0, 0, this.width, this.height);
 
     tctx.globalCompositeOperation = 'lighter';
@@ -1134,25 +1189,31 @@ export class FireworksEngine {
         tctx.stroke();
       }
       tctx.fillStyle = '#ffffff';
-      tctx.beginPath();
-      tctx.arc(r.x, r.y, r.isFountain ? 2.3 : 2.6, 0, Math.PI * 2);
-      tctx.fill();
+      if (isMobile) {
+        tctx.fillRect(r.x - 2, r.y - 2, 4, 4);
+      } else {
+        tctx.beginPath();
+        tctx.arc(r.x, r.y, r.isFountain ? 2.3 : 2.6, 0, Math.PI * 2);
+        tctx.fill();
+      }
     }
 
     // Sparks & weeping willow streaks
+    const drawTips = !isMobile;
+    const strokeBoost = isMobile ? 1.35 : 1.0;
     for (const p of this.particles) {
       const flick = p.flicker ? 0.72 + 0.28 * Math.sin(this.time * 28 + p.phase) : 1;
       const a = Math.max(0, Math.min(1, p.alpha * flick));
       const color = p.strobeColor && Math.sin(this.time * 34 + p.phase) > 0.75 ? p.strobeColor : p.color;
 
       tctx.strokeStyle = rgba(color, a * (p.willow ? 0.85 : 0.95));
-      tctx.lineWidth = p.size * (p.willow ? 1.05 : 1.0);
+      tctx.lineWidth = p.size * strokeBoost * (p.willow ? 1.05 : 1.0);
       tctx.beginPath();
       tctx.moveTo(p.prevX, p.prevY);
       tctx.lineTo(p.x, p.y);
       tctx.stroke();
 
-      if (p.alpha > 0.35 && !p.willow) {
+      if (drawTips && p.alpha > 0.35 && !p.willow) {
         tctx.fillStyle = rgba('#fffdf2', a * 0.55);
         tctx.beginPath();
         tctx.arc(p.x, p.y, p.size * 0.65, 0, Math.PI * 2);
@@ -1160,10 +1221,11 @@ export class FireworksEngine {
       }
     }
 
-    // Composite trail buffer above horizon
+    // Composite scaled trail buffer above horizon
+    const srcHorizonH = this.horizonY * this.trailScale;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    ctx.drawImage(this.trailCanvas, 0, 0, this.width, this.horizonY, 0, 0, this.width, this.horizonY);
+    ctx.drawImage(this.trailCanvas, 0, 0, this.trailW, srcHorizonH, 0, 0, this.width, this.horizonY);
 
     // Burst flash blooms
     for (const f of this.flashes) {
@@ -1180,11 +1242,7 @@ export class FireworksEngine {
 
     // 5. Shimmering dark water plane with REAL-TIME rippled fireworks reflection!
     const waterHeight = this.height - this.horizonY;
-    const waterGrad = ctx.createLinearGradient(0, this.horizonY, 0, this.height);
-    waterGrad.addColorStop(0, '#140c29');
-    waterGrad.addColorStop(0.35, '#07091e');
-    waterGrad.addColorStop(1, '#020208');
-    ctx.fillStyle = waterGrad;
+    ctx.fillStyle = this.waterGrad ?? '#07091e';
     ctx.fillRect(0, this.horizonY, this.width, waterHeight);
 
     // Mirror active firework trail canvas inverted onto water with gentle ripple waves
@@ -1195,28 +1253,28 @@ export class FireworksEngine {
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = 0.42;
 
-    const sliceH = 6;
+    const sliceH = isMobile ? 20 : 8;
     const reflectSrcH = Math.min(this.horizonY, waterHeight * 2.1);
     for (let dy = 0; dy < waterHeight; dy += sliceH) {
       const progress = dy / Math.max(1, waterHeight);
-      const srcY = this.horizonY - (dy / waterHeight) * reflectSrcH - sliceH;
+      const srcY = (this.horizonY - (dy / waterHeight) * reflectSrcH - sliceH) * this.trailScale;
       if (srcY < 0) continue;
       const waveOffset = Math.sin(this.time * 3.1 + dy * 0.14) * (2.2 + progress * 6.5);
       ctx.drawImage(
         this.trailCanvas,
         0,
         srcY,
-        this.width,
-        sliceH,
+        this.trailW,
+        sliceH * this.trailScale,
         waveOffset,
         this.horizonY + dy,
         this.width,
-        sliceH + 0.6
+        sliceH + 0.8
       );
     }
 
     // Subtle shimmer of latest ambient glow across the river
-    if (this.ambientGlowStrength > 0.01) {
+    if (this.ambientGlowStrength > 0.015) {
       const wGlow = ctx.createRadialGradient(
         this.width * 0.5,
         this.horizonY + 14,
@@ -1239,9 +1297,14 @@ export class FireworksEngine {
     for (const s of this.snow) {
       const tw = 0.5 + 0.5 * Math.sin(s.phase * 2.4);
       ctx.fillStyle = rgba(s.color, s.alpha * tw);
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
-      ctx.fill();
+      if (isMobile) {
+        const d = s.size * 1.9;
+        ctx.fillRect(s.x, s.y, d, d);
+      } else {
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     // 8. Click ripples

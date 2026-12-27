@@ -336,7 +336,10 @@ export default function App() {
     <div
       className="relative min-h-screen w-full overflow-x-clip text-slate-50"
       style={{
-        transform: `translate3d(${shakeOffset.x}px, ${shakeOffset.y}px, 0)`,
+        transform:
+          shakeOffset.x === 0 && shakeOffset.y === 0
+            ? undefined
+            : `translate3d(${shakeOffset.x}px, ${shakeOffset.y}px, 0)`,
         transition: shakeOffset.x === 0 && shakeOffset.y === 0 ? 'transform 120ms ease-out' : 'none',
       }}
     >
@@ -349,9 +352,21 @@ export default function App() {
         callbacks={fireworksCallbacks}
       />
 
-      {/* Soft cinematic aurora light beams */}
-      <div className="aurora-beam pointer-events-none fixed left-[-10%] top-[-12%] z-[1] h-[48vh] w-[55vw] rounded-full bg-gradient-to-br from-indigo-600/30 via-fuchsia-600/20 to-transparent blur-3xl" />
-      <div className="aurora-beam pointer-events-none fixed right-[-12%] top-[8%] z-[1] h-[42vh] w-[48vw] rounded-full bg-gradient-to-bl from-amber-500/20 via-purple-600/20 to-transparent blur-3xl" />
+      {/* Soft cinematic aurora light beams (no expensive full-screen blur filter on mobile) */}
+      <div
+        className="aurora-beam pointer-events-none fixed left-[-12%] top-[-14%] z-[1] h-[48vh] w-[58vw] rounded-full md:blur-3xl"
+        style={{
+          background:
+            'radial-gradient(circle, rgba(99,102,241,0.28) 0%, rgba(192,38,211,0.14) 42%, transparent 72%)',
+        }}
+      />
+      <div
+        className="aurora-beam pointer-events-none fixed right-[-14%] top-[8%] z-[1] h-[44vh] w-[52vw] rounded-full md:blur-3xl"
+        style={{
+          background:
+            'radial-gradient(circle, rgba(245,158,11,0.18) 0%, rgba(147,51,234,0.14) 45%, transparent 74%)',
+        }}
+      />
 
       {/* Top Glass Header */}
       <TopBar
@@ -425,7 +440,7 @@ export default function App() {
             className="mt-8 flex flex-wrap items-center justify-center gap-3.5 sm:mt-10"
           >
             <div className="relative">
-              <div className="cta-halo pointer-events-none absolute -inset-1 rounded-full bg-gradient-to-r from-amber-300 via-yellow-200 to-rose-400 blur-md" />
+              <div className="cta-halo pointer-events-none absolute -inset-1 rounded-full bg-gradient-to-r from-amber-300 via-yellow-200 to-rose-400 md:blur-md" />
               <button
                 type="button"
                 onClick={handleStartFestival}
