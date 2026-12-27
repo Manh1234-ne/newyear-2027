@@ -54,6 +54,7 @@ export class NewYearAudioEngine {
   private chordIndex = 0;
   private lastExplosionTime = 0;
   private lastLaunchTime = 0;
+  private useSynthMusic = false;
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -104,12 +105,23 @@ export class NewYearAudioEngine {
     return this.enabled;
   }
 
+  public setUseSynthMusic(enabled: boolean): void {
+    this.useSynthMusic = enabled;
+    if (!enabled) {
+      this.stopMusic();
+    } else if (this.enabled) {
+      this.startMusic();
+    }
+  }
+
   public setEnabled(next: boolean): void {
     this.enabled = next;
     if (next) {
       const ctx = this.ensureContext();
       if (!ctx) return;
-      this.startMusic();
+      if (this.useSynthMusic) {
+        this.startMusic();
+      }
     } else {
       this.stopMusic();
     }
@@ -307,7 +319,9 @@ export class NewYearAudioEngine {
     if (!this.enabled) {
       // Allow fanfare chime gently if triggered directly
       this.enabled = true;
-      this.startMusic();
+      if (this.useSynthMusic) {
+        this.startMusic();
+      }
     }
     const now = ctx.currentTime;
     const bellNotes = [523.25, 659.25, 783.99, 1046.5, 1318.51];

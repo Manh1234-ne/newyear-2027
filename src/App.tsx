@@ -6,6 +6,7 @@ import { CountdownClock } from './components/CountdownClock';
 import { FireworksCanvas, type FireworksCanvasHandle } from './components/FireworksCanvas';
 import { GreetingCardModal } from './components/GreetingCardModal';
 import { MidnightFinale } from './components/MidnightFinale';
+import { MusicPlayer, type MusicPlayerHandle, VOCAL_START_SECONDS } from './components/MusicPlayer';
 import { ReceivedCardOverlay } from './components/ReceivedCardOverlay';
 import { SkyWishBanner } from './components/SkyWishBanner';
 import { TopBar } from './components/TopBar';
@@ -46,6 +47,9 @@ export default function App() {
   const countdown = useCountdown();
   const canvasRef = useRef<FireworksCanvasHandle | null>(null);
   const audioRef = useRef<NewYearAudioEngine | null>(null);
+  const musicRef = useRef<MusicPlayerHandle | null>(null);
+  const userMutedMusicRef = useRef(false);
+  const autoUnlockedRef = useRef(false);
   const shakeTimeoutRef = useRef<number | null>(null);
   const toastTimeoutRef = useRef<number | null>(null);
   const realMidnightTriggeredRef = useRef(false);
@@ -80,15 +84,39 @@ export default function App() {
     toastTimeoutRef.current = window.setTimeout(() => setToast(null), 3200);
   }, []);
 
-  // Initialize audio engine once
+  // Initialize fireworks SFX engine once (real song plays via MusicPlayer)
   useEffect(() => {
-    audioRef.current = new NewYearAudioEngine();
+    const engine = new NewYearAudioEngine();
+    engine.setUseSynthMusic(false);
+    audioRef.current = engine;
     return () => {
       audioRef.current?.destroy();
       audioRef.current = null;
       if (shakeTimeoutRef.current !== null) window.clearTimeout(shakeTimeoutRef.current);
       if (toastTimeoutRef.current !== null) window.clearTimeout(toastTimeoutRef.current);
     };
+  }, []);
+
+  // Automatically start "Một Năm Mới Bình An" (from vocal entry 0:15) on the user's very first interaction
+  useEffect(() => {
+    const unlockOnce = (e: Event) => {
+      if (autoUnlockedRef.current || userMutedMusicRef.current) return;
+      const target = e.target as HTMLElement | null;
+      // If user explicitly clicked the audio toggle or player buttons, let those handlers manage state
+      if (
+        target?.closest(
+          '[data-music-control], button[aria-label*="nhạc"], button[title*="nhạc"]'
+        )
+      ) {
+        autoUnlockedRef.current = true;
+        return;
+      }
+      autoUnlockedRef.current = true;
+      audioRef.current?.setEnabled(true);
+      musicRef.current?.play(VOCAL_START_SECONDS);
+    };
+    window.addEventListener('pointerdown', unlockOnce, { once: true });
+    return () => window.removeEventListener('pointerdown', unlockOnce);
   }, []);
 
   // Track fullscreen changes
@@ -115,6 +143,9 @@ export default function App() {
       setFestivalStarted(true);
       setFinalePreview(true);
       audioRef.current?.playMidnightFanfare();
+      if (!userMutedMusicRef.current) {
+        musicRef.current?.play(VOCAL_START_SECONDS);
+      }
       setAudioEnabled(true);
       canvasRef.current?.triggerMidnightBarrage();
     }
@@ -154,10 +185,21 @@ export default function App() {
   );
 
   const handleToggleAudio = () => {
-    if (!audioRef.current) return;
-    const next = audioRef.current.toggle();
+    const next = !audioEnabled;
+    autoUnlockedRef.current = true;
+    userMutedMusicRef.current = !next;
+    audioRef.current?.setEnabled(next);
+    if (next) {
+      musicRef.current?.play();
+    } else {
+      musicRef.current?.pause();
+    }
     setAudioEnabled(next);
-    showToast(next ? 'Đã bật nhạc nền năm mới & âm thanh pháo hoa' : 'Đã tắt âm thanh');
+    showToast(
+      next
+        ? 'Đang phát: Một Năm Mới Bình An – Sơn Tùng M-TP (vào lời hát)'
+        : 'Đã tắt nhạc nền & âm thanh pháo hoa'
+    );
   };
 
   const handleToggleFullscreen = async () => {
@@ -200,12 +242,13 @@ export default function App() {
   const handleStartFestival = () => {
     setFestivalStarted(true);
     setSkyOnlyMode(false);
-    if (!audioEnabled && audioRef.current) {
-      audioRef.current.setEnabled(true);
-      setAudioEnabled(true);
-    }
+    autoUnlockedRef.current = true;
+    userMutedMusicRef.current = false;
+    audioRef.current?.setEnabled(true);
+    musicRef.current?.play(VOCAL_START_SECONDS);
+    setAudioEnabled(true);
     canvasRef.current?.triggerOpeningSalvo();
-    showToast('Đêm hội pháo hoa 2027 chính thức bắt đầu!');
+    showToast('Đêm hội bắt đầu • Đang phát Một Năm Mới Bình An – Sơn Tùng M-TP!');
   };
 
   const handleFireButton = () => {
@@ -269,7 +312,10 @@ export default function App() {
     setFestivalStarted(true);
     setFinalePreview(true);
     setSkyOnlyMode(false);
+    autoUnlockedRef.current = true;
+    userMutedMusicRef.current = false;
     audioRef.current?.playMidnightFanfare();
+    musicRef.current?.play(VOCAL_START_SECONDS);
     setAudioEnabled(true);
     canvasRef.current?.triggerMidnightBarrage();
   };
@@ -436,6 +482,19 @@ export default function App() {
         isRealMidnight={countdown.isNewYear}
         onReplayBarrage={handleReplayBarrage}
         onExit={handleExitFinale}
+      />
+
+      {/* Official YouTube Music Player: Một Năm Mới Bình An – Sơn Tùng M-TP (starts at vocals 0:15) */}
+      <MusicPlayer
+        ref={musicRef}
+        visible={!skyOnlyMode}
+        onPlayingChange={(playing) => {
+          setAudioEnabled(playing);
+          if (playing) {
+            audioRef.current?.setEnabled(true);
+          }
+        }}
+        onError={(msg) => showToast(msg)}
       />
 
       {/* Persistent Interactive Bottom Dock */}
