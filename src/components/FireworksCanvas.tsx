@@ -12,6 +12,7 @@ export interface FireworksCanvasHandle {
   setPreferredShape: (shape: FireworkShape) => void;
   setFestivalActive: (active: boolean) => void;
   setFinaleActive: (active: boolean) => void;
+  shake: (amount: number) => void;
 }
 
 interface FireworksCanvasProps {
@@ -25,8 +26,26 @@ export const FireworksCanvas = forwardRef<FireworksCanvasHandle, FireworksCanvas
   function FireworksCanvas({ preferredShape, festivalActive, finaleActive, callbacks }, ref) {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const engineRef = useRef<FireworksEngine | null>(null);
+    const shakeTimerRef = useRef<number | null>(null);
     const callbacksRef = useRef<FireworkSoundCallbacks>(callbacks);
     callbacksRef.current = callbacks;
+
+    const applyCanvasShake = (amount: number) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const clamped = Math.min(4, amount);
+      const dx = (Math.random() - 0.5) * clamped * 2;
+      const dy = (Math.random() - 0.5) * clamped * 1.6;
+      canvas.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(1.015)`;
+      if (shakeTimerRef.current !== null) {
+        window.clearTimeout(shakeTimerRef.current);
+      }
+      shakeTimerRef.current = window.setTimeout(() => {
+        if (canvasRef.current) {
+          canvasRef.current.style.transform = '';
+        }
+      }, 95);
+    };
 
     useImperativeHandle(ref, () => ({
       launchVolley: (count, shape) => engineRef.current?.launchVolley(count, shape),
@@ -38,6 +57,7 @@ export const FireworksCanvas = forwardRef<FireworksCanvasHandle, FireworksCanvas
       setPreferredShape: (shape) => engineRef.current?.setPreferredShape(shape),
       setFestivalActive: (active) => engineRef.current?.setFestivalActive(active),
       setFinaleActive: (active) => engineRef.current?.setFinaleActive(active),
+      shake: (amount) => applyCanvasShake(amount),
     }));
 
     useEffect(() => {
@@ -47,7 +67,10 @@ export const FireworksCanvas = forwardRef<FireworksCanvasHandle, FireworksCanvas
       const engine = new FireworksEngine(canvas, {
         onLaunch: (intensity) => callbacksRef.current.onLaunch?.(intensity),
         onExplode: (intensity, isFinale) => callbacksRef.current.onExplode?.(intensity, isFinale),
-        onShake: (amount) => callbacksRef.current.onShake?.(amount),
+        onShake: (amount) => {
+          applyCanvasShake(amount);
+          callbacksRef.current.onShake?.(amount);
+        },
       });
       engineRef.current = engine;
       engine.setPreferredShape(preferredShape);
@@ -74,6 +97,7 @@ export const FireworksCanvas = forwardRef<FireworksCanvasHandle, FireworksCanvas
       window.addEventListener('pointerdown', handlePointerDown);
 
       return () => {
+        if (shakeTimerRef.current !== null) window.clearTimeout(shakeTimerRef.current);
         resizeObserver.disconnect();
         window.removeEventListener('resize', handleResize);
         window.removeEventListener('pointerdown', handlePointerDown);
@@ -97,7 +121,7 @@ export const FireworksCanvas = forwardRef<FireworksCanvasHandle, FireworksCanvas
     return (
       <canvas
         ref={canvasRef}
-        className="fixed inset-0 z-0 h-full w-full cursor-crosshair touch-manipulation"
+        className="fixed inset-0 z-0 h-full w-full cursor-crosshair touch-manipulation transition-transform duration-75 will-change-transform"
         aria-label="Bầu trời pháo hoa 2027 tương tác – nhấn vào bất kỳ đâu để bắn pháo hoa"
       />
     );

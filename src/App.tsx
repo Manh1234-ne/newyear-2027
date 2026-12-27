@@ -50,9 +50,9 @@ export default function App() {
   const musicRef = useRef<MusicPlayerHandle | null>(null);
   const userMutedMusicRef = useRef(false);
   const autoUnlockedRef = useRef(false);
-  const shakeTimeoutRef = useRef<number | null>(null);
   const toastTimeoutRef = useRef<number | null>(null);
   const realMidnightTriggeredRef = useRef(false);
+  const finaleDismissedRef = useRef(false);
 
   const [audioEnabled, setAudioEnabled] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -70,11 +70,11 @@ export default function App() {
   const [userWishes, setUserWishes] = useState<WishItem[]>(() => loadUserWishes());
   const [activeWishIdx, setActiveWishIdx] = useState(0);
   const [spotlightWish, setSpotlightWish] = useState<WishItem | null>(null);
-  const [shakeOffset, setShakeOffset] = useState({ x: 0, y: 0 });
   const [toast, setToast] = useState<string | null>(null);
 
   const allWishes = useMemo(() => [...userWishes, ...DEFAULT_WISHES], [userWishes]);
-  const showFinale = finalePreview || (countdown.isNewYear && realMidnightTriggeredRef.current);
+  const showFinale =
+    finalePreview || (countdown.isNewYear && realMidnightTriggeredRef.current && !finaleDismissedRef.current);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -92,7 +92,6 @@ export default function App() {
     return () => {
       audioRef.current?.destroy();
       audioRef.current = null;
-      if (shakeTimeoutRef.current !== null) window.clearTimeout(shakeTimeoutRef.current);
       if (toastTimeoutRef.current !== null) window.clearTimeout(toastTimeoutRef.current);
     };
   }, []);
@@ -136,9 +135,9 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [receivedCard]);
 
-  // Trigger dramatic Midnight Finale automatically the instant countdown reaches 0
+  // Trigger dramatic Midnight Finale automatically the instant countdown reaches 0 (once)
   useEffect(() => {
-    if (countdown.isNewYear && !realMidnightTriggeredRef.current) {
+    if (countdown.isNewYear && !realMidnightTriggeredRef.current && !finaleDismissedRef.current) {
       realMidnightTriggeredRef.current = true;
       setFestivalStarted(true);
       setFinalePreview(true);
@@ -162,26 +161,13 @@ export default function App() {
 
   const currentSkyWish = spotlightWish ?? allWishes[activeWishIdx % allWishes.length] ?? null;
 
-  const triggerShake = useCallback((amount: number) => {
-    const dx = (Math.random() - 0.5) * amount * 2;
-    const dy = (Math.random() - 0.5) * amount * 1.6;
-    setShakeOffset({ x: dx, y: dy });
-    if (shakeTimeoutRef.current !== null) {
-      window.clearTimeout(shakeTimeoutRef.current);
-    }
-    shakeTimeoutRef.current = window.setTimeout(() => {
-      setShakeOffset({ x: 0, y: 0 });
-    }, 110);
-  }, []);
-
   const fireworksCallbacks = useMemo(
     () => ({
       onLaunch: (intensity: number) => audioRef.current?.playLaunch(intensity),
       onExplode: (intensity: number, isFinale: boolean) =>
         audioRef.current?.playExplosion(intensity, isFinale),
-      onShake: (amount: number) => triggerShake(amount),
     }),
-    [triggerShake]
+    []
   );
 
   const handleToggleAudio = () => {
@@ -309,6 +295,7 @@ export default function App() {
   };
 
   const handlePreviewMidnight = () => {
+    finaleDismissedRef.current = false;
     setFestivalStarted(true);
     setFinalePreview(true);
     setSkyOnlyMode(false);
@@ -326,23 +313,12 @@ export default function App() {
   };
 
   const handleExitFinale = () => {
+    finaleDismissedRef.current = true;
     setFinalePreview(false);
-    if (countdown.isNewYear) {
-      realMidnightTriggeredRef.current = false;
-    }
   };
 
   return (
-    <div
-      className="relative min-h-screen w-full overflow-x-clip text-slate-50"
-      style={{
-        transform:
-          shakeOffset.x === 0 && shakeOffset.y === 0
-            ? undefined
-            : `translate3d(${shakeOffset.x}px, ${shakeOffset.y}px, 0)`,
-        transition: shakeOffset.x === 0 && shakeOffset.y === 0 ? 'transform 120ms ease-out' : 'none',
-      }}
-    >
+    <div className="relative min-h-screen w-full overflow-x-clip text-slate-50">
       {/* Dynamic HTML5 Canvas Fireworks + Starfield + City Skyline + Water Reflections */}
       <FireworksCanvas
         ref={canvasRef}
